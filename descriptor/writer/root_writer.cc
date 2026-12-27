@@ -436,26 +436,40 @@ void root_writer_t::uncopy(const char* name)
 					node_name = random_name;
 				}
 				string outfile = writer + "." + node_name + ".pak";
-				FILE* outfp = fopen(outfile.c_str(), "wb");
-				if (!outfp) {
-					dbg->error( "Unmerge", "Could not open %s for writing (aborting)", outfile.c_str());
-					fclose(infp);
-					exit(3);
+				int suffix = 1;
+				while (true) {
+					FILE* existing = fopen(outfile.c_str(), "rb");
+					if (existing) {
+						fclose(existing);
+						char suffix_name[16];
+						sprintf(suffix_name, "-overwrite-%d", suffix);
+						outfile = writer + "." + node_name + suffix_name + ".pak";
+						suffix++;
+						continue;
+					}
+
+					FILE* outfp = fopen(outfile.c_str(), "wb");
+					if (!outfp) {
+						dbg->error( "Unmerge", "Could not open %s for writing (aborting)", outfile.c_str());
+						fclose(infp);
+						exit(3);
+					}
+					printf("  writing '%s' ... \n", outfile.c_str());
+
+					// now copy the nodes
+					fseek(infp, start_pos, SEEK_SET);
+					write_header(outfp);
+
+					// write the root for the new pak file
+					obj_node_info_t root;
+					root.children = 1;
+					root.size = 0;
+					root.type = obj_root;
+					write_obj_node_info_t( outfp, root );
+					copy_nodes(outfp, infp, root); // this advances also the input to the next position
+					fclose(outfp);
+					break;
 				}
-				printf("  writing '%s' ... \n", outfile.c_str());
-
-				// now copy the nodes
-				fseek(infp, start_pos, SEEK_SET);
-				write_header(outfp);
-
-				// write the root for the new pak file
-				obj_node_info_t root;
-				root.children = 1;
-				root.size = 0;
-				root.type = obj_root;
-				write_obj_node_info_t( outfp, root );
-				copy_nodes(outfp, infp, root); // this advances also the input to the next position
-				fclose(outfp);
 			}
 		}
 		else {
